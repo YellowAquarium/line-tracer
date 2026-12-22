@@ -6,14 +6,18 @@ How to use the app, and the full list of changes, is in README.txt (the file shi
 
 ## About this source
 
-The 1.5.0 source was lost, so this tree was rebuilt from the Line Tracer 1.5.0 exe: the window files (page, window script, style sheet and engine script) were taken out of the exe and laid out readably. The window script and the engine script are the built (compiled) code, formatted for reading; the original Svelte and TypeScript files are not part of it. Changes made for 1.6.0 are marked with "1.6.0" comments.
+The engine is readable TypeScript again from 1.7.0. The 1.5.0 source was lost, so 1.6.0 shipped with a compiled engine recovered from the exe; 1.7.0 goes back to the 1.4.0 source, with the later changes put back in and a new planner. The window script is still the built (compiled) code from the 1.5.0 exe, formatted for reading; the original Svelte files are not part of this tree.
 
 The two scripts in `tools/` were used for that: `extract_exe_assets.py` pulls the window files out of a Tauri exe, and `extract_exe_icon.py` pulls out its icon.
 
 ## Layout
 
 - `frontend/`: the window (`index.html`, `assets/index-RPBPBMlM.js`, the style sheet)
-- `engine/engine-core.js`: the tracing engine from 1.5.0, with three small hooks for 1.6.0
+- `engine/src/engine.ts`: reads the railway data, traces routes, plans stations and builds track
+- `engine/src/network.ts`: the planner for every line: shared track, up and down pairs, junctions, and the spacing of parallel lines
+- `engine/src/worker.ts`: the engine's requests and replies
+- `engine/src/metro-loader.ts`: reads .metro saves
+- `engine/src/simplify.js`: track simplification from 1.5.0, recovered from the compiled app
 - `engine/host.mjs`: runs the engine as its own process, reads the files and talks to the window
 - `engine/osm-stream.mjs`: reads Overpass exports a piece at a time
 - `engine/save-writer.mjs`: writes .metro saves straight to disk (the same bytes as before)

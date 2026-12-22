@@ -486,13 +486,28 @@ async function cn() {
 }
 function _t(e, t = 0, l = 0, s = 0) {
   const i = e === null ? "{{bbox}}" : `${e},${t},${l},${s}`;
-  return `[out:json][timeout:120];
+  // 1.7.0: everything rail in the area. Track of every kind (yards, sidings, trams, funiculars, preserved
+  // and disused lines, lines being built), all railway points, platforms, every route with all of its stops
+  // and track, and the relations that tie stations and routes together.
+  return `[out:json][timeout:300][maxsize:1073741824];
 (
-  way["railway"~"^(rail|subway|light_rail|narrow_gauge|monorail|platform)$"](${i});
+  way["railway"]["railway"!~"^(abandoned|razed|dismantled|proposed)$"](${i});
   way["public_transport"="platform"](${i});
-  node["railway"~"^(station|halt|stop|switch|buffer_stop)$"](${i});
-  relation["route"~"^(train|subway|light_rail|monorail|tram)$"](${i});
-);
+  node["railway"](${i});
+  node["public_transport"][~"^(train|subway|light_rail|tram|monorail|funicular)$"~"^yes$"](${i});
+  relation["railway"](${i});
+  relation["public_transport"="platform"](${i});
+)->.rail;
+relation["route"~"^(train|subway|light_rail|monorail|tram|funicular|railway|tracks)$"](${i})->.routes;
+(
+  way(r.routes)(${i});
+  node(r.routes)(${i});
+)->.members;
+(
+  relation(bn.rail)["public_transport"="stop_area"];
+  relation(br.routes)["type"="route_master"];
+)->.groups;
+(.rail; .routes; .members; .groups;);
 out geom;`;
 }
 async function _n(e) {

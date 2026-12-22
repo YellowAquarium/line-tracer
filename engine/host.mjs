@@ -1,4 +1,4 @@
-// Line Tracer 1.6.0 engine host.
+// Line Tracer engine host (since 1.6.0).
 // Runs the Line Tracer engine (the code that used to run as a web worker inside the window)
 // in its own Node.js process, so it is not bound by the window's ~4 GB JavaScript memory cap.
 // The window talks to it through the app: one JSON message per line on stdin and stdout.
@@ -10,7 +10,7 @@ import readline from 'node:readline';
 import { encodeMessage, decodeMessage } from './codec.mjs';
 import { readOverpassFile } from './osm-stream.mjs';
 import { writeMetroSave } from './save-writer.mjs';
-import './engine-core.js';
+import './src/worker.ts';
 
 const send = (m) => process.stdout.write(encodeMessage(m) + '\n');
 self.postMessage = (m) => send(m);

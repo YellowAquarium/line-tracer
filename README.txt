@@ -1,4 +1,4 @@
-LINE TRACER 1.6.0
+LINE TRACER 1.7.0
 Builds real railway lines from OpenStreetMap into Subway Builder saves.
 
 FILES
@@ -22,8 +22,12 @@ HOW TO USE
      freeze the browser on big areas); then press "Open Overpass export..." here, or
    - type the area (south, west, north, east in decimal degrees) and press Download.
    Keep the area to what you need: a whole region can be slow for Overpass.
-   The data must contain the route relation (for example "JR Ome Line (westbound)"),
-   its track, the stations and the platforms.
+   The query asks for everything rail in the area: track of every kind (main lines, yards,
+   sidings, metros, trams, funiculars, monorails, preserved and disused lines, lines being
+   built), points, signals, crossings, platforms, every train and tram route with all of its
+   stops, and the relations that tie them together. Exports are bigger than before.
+   Exports made with an older query still open, but some stops in them have no name, so
+   copy the new query and export again for the best result.
 
 3. Line and stations: choose "One line" or "Every line in the data".
    One line: pick the route, then the first and last station.
@@ -36,21 +40,24 @@ Long jobs (reading big exports, planning and building every line, writing the sa
 in the background. The right-hand side shows the current step, a progress bar, the time
 so far and, once it can judge, the time left. Cancel stops the job; the loaded save and
 railway data stay loaded.
-As a guide, an export of most of Kanto (160 MB, 605 routes) plans in about half a minute,
-builds in about 20 seconds and writes in about 10 seconds on a recent PC.
+As a guide, an export of most of Kanto (160 MB, 605 routes) takes somewhat longer to plan than
+in 1.6.0, because all lines are spaced together, and less time to build.
 
 EVERY LINE
 - Only track inside the exported area is built. Where a line leaves the area it ends at
   its last station inside it, with a crossover.
 - Routes are traced through the mapped track one by one, longest first.
-- Track that an earlier route already covers is not built again. Both directions of a
-  line, local and rapid services, and through-running all end up on one double track.
-  Passing loops and platform tracks next to the line are folded into it. Only track of
-  the same kind and gauge counts as shared, so lines that run side by side but are
-  separate in real life (for example Keikyu beside JR) stay separate.
-- Lines that run side by side are moved apart to normal track spacing, so their tracks
-  do not overlap. In the densest areas this is not always possible; those places get
-  level crossings and the count is shown in the preview.
+- Shared track is found by the track itself: two routes share a line only where they run
+  over the same mapped track, or its up or down partner. Both directions of a line, local
+  and rapid services, and through-running all end up on one double track, while lines that
+  run side by side on their own tracks stay separate, however close they are.
+  Passing loops and platform tracks next to the line are folded into it.
+- Each double track runs down the middle of the real up and down tracks.
+- Lines that run side by side are spaced together, not one at a time: they keep their real
+  left to right order and spread evenly to the game's track spacing, with extra room beside
+  platforms. A line leaving another at a junction eases out from it.
+- Where lines really do change sides at a shallow angle, or there is no room, the place is
+  listed under "Check these" with its coordinates.
 - The track type of each stretch comes from the track itself: subway track is Heavy
   metro, light rail, tram and monorail track is Light rail, other track is Commuter rail
   (electrified or not from its tags). Where a through service changes from one to another
@@ -59,7 +66,8 @@ EVERY LINE
 - Where a route leaves or joins track already planned, the two are joined with a flat
   junction: the switches are placed and the crossing of the two inner tracks gets its
   crossing signal, as the game builds it. A junction never splits a station or crossover;
-  if one would, it is moved just outside and listed under "Check these".
+  if one would, the platforms are shortened or slid clear of the switch (never below the
+  minimum station length), or the junction is moved just outside.
 - Lines of track types that cannot be joined (for example metro and commuter rail) are
   not joined; that end is left open and listed.
 - Where lines cross away from a junction, the later line is raised or lowered by the
@@ -86,7 +94,7 @@ Each route is traced from its first stop to its last through the mapped track; l
 lines (such as the Yamanote) go round through stops a third and two thirds of the way.
 If a route relation is out of order or has a hole, Line Tracer follows other mapped track
 to fill it, and bridges a stretch with no mapped track (up to 2 km) with a straight line.
-Real reversals (switchbacks) are followed; sharp turns that would only save a little
+Real reversals (switchbacks, and stations where the train changes direction) are followed; sharp turns that would only save a little
 distance are avoided. Bridged stretches are listed under "Check these".
 
 TRACK TYPE
@@ -152,6 +160,22 @@ LIMITS
   "Check these".
 
 CHANGES
+1.7.0
+- Multi-track corridors: new planner. Shared track comes from the mapped track instead of a
+  7 m guess, and all parallel lines are spaced together. On the full Kanto export, track
+  lying on top of other track drops from 293 km to 10 km, and kinked joins from 2,278 to 71.
+- Fixed: stations longer than 300 m were built as plain track with no platforms. This is why
+  Akabane and many large JR stations were missing.
+- Fixed: zigzags where one line joins another, and a tiny backwards step in the middle of
+  platforms.
+- Stations where trains reverse (such as Ohiradai) are now visited.
+- The Overpass query now asks for all rail data: trams, funiculars, stop positions, platform
+  areas, yards, sidings, preserved and disused lines, crossings, signals, route masters and
+  stop areas.
+- Routes mapped without stops use the stations or tram stops on the line. Freight lines with
+  no stations are built at full length.
+- Update: replace Line Tracer.exe, engine\engine.mjs and this file. engine\node.exe is
+  the same as in 1.6.0.
 1.6.0
 - No more "Out of Memory" crashes on big areas: the tracing engine runs in its own process
   without the window's 4 GB memory cap and can use most of the PC's RAM.
