@@ -1,4 +1,4 @@
-LINE TRACER 1.8.0
+LINE TRACER 1.9.0
 Builds a quick baseline of real railway lines from OpenStreetMap in Subway Builder saves.
 
 WHAT IT IS FOR
@@ -38,6 +38,8 @@ HOW TO USE
 3. Line and stations: choose "One line" or "Every line in the data".
    One line: pick the route, then the first and last station.
    Every line: tick the routes to build (all are ticked at first). See EVERY LINE below.
+   Freight lines are listed after the passenger routes, marked "(track)". They can run from
+   "Start of the track" to "End of the track", so they need no stations. See FREIGHT LINES below.
    "Trains run on the: Left / Right" sets which track trains use, seen in their direction of
    travel. It is set from your save when you open it (from its track, or else the direction
    last built with); change it if the line runs on the other side. It can be changed after
@@ -46,6 +48,24 @@ HOW TO USE
    "Add the line to this save".
    "Track and station settings" holds the track type, maximum grade and so on.
    Press "Plan line".
+
+WINDOWS AND SIZES
+- "Pop out" at the top right of a section opens it in its own window, which you can move to
+  another screen and resize. It keeps working there: buttons, fields and results stay live.
+- "Put back", or closing that window, returns the section to the main window. A window left
+  open while you plan again fills with the new result. Closing the main window closes them all.
+- Drag the line between the two columns to change their widths, and the bottom edge of a
+  section to change its height. Double click either one to reset it.
+- Sizes are remembered for next time.
+
+FREIGHT LINES
+- OpenStreetMap describes freight lines (such as the subdivisions of US railroads) with
+  relations tagged route=railway, tracks or freight. All of those in the data are listed.
+- With "Every line", passenger routes are built first. A freight line then only adds the
+  track they do not already have, and takes no station that belongs to a passenger route.
+- Only track inside the exported area is built, even if the relation runs much further.
+- A line is traced from one end to the other: sidings and branches in the same relation are
+  not built. Track that is in no relation at all is not listed.
 
 PROGRESS
 Long jobs (reading big exports, planning and building every line, writing the save) run
@@ -174,6 +194,14 @@ LIMITS
   "Check these".
 
 CHANGES
+1.9.0
+- Fixed: freight lines were hidden as soon as the data held a single passenger route. They
+  are now listed and built with the rest, and the query asks for route=freight as well.
+- Fixed: "One line" refused lines with fewer than two stations.
+- Every section can be moved into its own window and resized, and the columns and sections
+  of the main window can be resized too.
+- Update: replace Line Tracer.exe, engine\engine.mjs and this file. engine\node.exe is
+  the same as in 1.8.0.
 1.8.0
 - Right-hand running: choose which side trains run on in section 3. Until now every line was
   built for left-hand running.

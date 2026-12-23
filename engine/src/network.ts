@@ -7,7 +7,7 @@
 //    multi-track corridor keeps its real left-to-right order and spreads evenly to the game's track spacing.
 // 4. Station platforms take their share of the room, and junctions are eased out from the line they leave.
 import {
-  osmIndex, buildChain, reframeChain, listStops, projectOnChain, planFromChain, makeFrame, chainPointLL, toXY, toLL, dist,
+  osmIndex, isTrackRelation, buildChain, reframeChain, listStops, projectOnChain, planFromChain, makeFrame, chainPointLL, toXY, toLL, dist,
   VANILLA_TRACKS, RAIL_KINDS, CONNECTABLE,
 } from './engine';
 import type { OsmData, Options, Chain, Stop, Plan, CorridorPlan, NetworkPlan, Progress, LngLat } from './engine';
@@ -114,7 +114,11 @@ export function planNetwork(osm: OsmData, routeIds: number[], base: Omit<Options
       if (sub.total > 1) traces.push({ route: id, name, ch: sub, stops: stops.filter(s => s.pos >= a - 1 && s.pos <= b + 1).map(s => ({ ...s, pos: s.pos - a })), full: ch.total });
     }
   }
-  traces.sort((a, b) => b.ch.total - a.ch.total);
+  // passenger services first, so a freight line beside or on their track adds only the track they do not have
+  const isTrack = new Map(routeIds.map(id => [id, isTrackRelation(ix.relations.get(id))]));
+  traces.sort((a, b) => (isTrack.get(a.route) ? 1 : 0) - (isTrack.get(b.route) ? 1 : 0) || b.ch.total - a.ch.total);
+  const served = new Set<string>(); for (const t of traces) if (!isTrack.get(t.route)) for (const s of t.stops) served.add(s.key);
+  for (const t of traces) if (isTrack.get(t.route)) t.stops = t.stops.filter(s => !served.has(s.key));   // the passenger line has that station
 
   // ---------- the route running the other way: most of the same stations, in the opposite order ----------
   onProgress('Pairing up and down tracks', 0, 1);
@@ -231,7 +235,7 @@ export function planNetwork(osm: OsmData, routeIds: number[], base: Omit<Options
         const want = sj && ej ? 170 : 0;
         if (L < want) { while (L < want && (a > 1 || b < M)) { const l = L; if (a > 1 && cov[a - 1]?.c === sj!.parent) { a--; L += len(a); } if (b < M && cov[b + 1]?.c === ej!.parent && L < want + 60) { b++; L += len(b); } if (L === l) break; } }
         const { mid, half, mates } = makeMid(tr, a - 1, b); const id = cors.length;
-        const c: Corridor = { id, name: tr.name, route: tr.route, cls: cls[Math.min(a + ((b - a) >> 1), b)], type: '', mid, half, start: sj, end: ej, openStart: !!sj || kindStart, openEnd: !!ej || kindEnd, stops: [] };
+        const c: Corridor = { id, name: tr.name, route: tr.route, cls: cls[Math.min(a + ((b - a) >> 1), b)], type: '', mid, half, start: sj, end: ej, openStart: !!sj || kindStart || !!isTrack.get(tr.route), openEnd: !!ej || kindEnd || !!isTrack.get(tr.route), stops: [] };
         c.type = typeFor(c.cls, mid);
         for (const e of ['start', 'end'] as const) {
           const j = c[e]; if (!j) continue; const p = e === 'start' ? mid.pts[0] : mid.pts[mid.pts.length - 1]; const pr = near(j.parent, p, j.s, 3000); j.s = pr.pos;
@@ -323,7 +327,7 @@ export function planNetwork(osm: OsmData, routeIds: number[], base: Omit<Options
   // small leftovers with no stations and no connection
   let changed = true; while (changed) { changed = false;
     for (const c of cors) { const pl = plans[c.id]; if (!pl) continue; const kid = cors.some(o => plans[o.id] && (o.start?.parent === c.id || o.end?.parent === c.id)); const L = pl.S1 - pl.S0;
-      if (L < 60 || (!pl.stations.length && !kid && L < 3000 && !(c.start && c.end))) { plans[c.id] = null; changed = true; for (const o of cors) for (const e of ['start', 'end'] as const) if (o[e]?.parent === c.id) o[e] = undefined; } } }
+      if (L < 60 || (!pl.stations.length && !kid && L < (isTrack.get(c.route) ? 500 : 3000) && !(c.start && c.end))) { plans[c.id] = null; changed = true; for (const o of cors) for (const e of ['start', 'end'] as const) if (o[e]?.parent === c.id) o[e] = undefined; } } }
 
   onProgress('Spacing parallel lines', 0, 1);
   const shifts = solveLayout(cors, plans, warnings, where, f => onProgress('Spacing parallel lines', f, 1));

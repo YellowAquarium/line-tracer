@@ -184,14 +184,46 @@ async fn engine_stop(gen: Option<u64>, st: State<'_, EngineState>) -> Result<(),
     Ok(())
 }
 
+/// Windows that hold a single section (1.9.0) are made by the page and labelled main-created-0, 1, ...
+/// The page only knows them by their title.
+fn section_window(app: &AppHandle, title: &str) -> Option<tauri::WebviewWindow> {
+    app.webview_windows()
+        .into_iter()
+        .find(|(label, w)| label.starts_with("main-created-") && w.title().map_or(false, |t| t == title))
+        .map(|(_, w)| w)
+}
+
+#[tauri::command]
+async fn section_close(app: AppHandle, title: String) -> Result<(), String> {
+    match section_window(&app, &title) {
+        Some(w) => w.destroy().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+#[tauri::command]
+async fn section_show(app: AppHandle, title: String) -> Result<(), String> {
+    if let Some(w) = section_window(&app, &title) {
+        let _ = w.unminimize();
+        w.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(EngineState::default())
-        .invoke_handler(tauri::generate_handler![engine_start, engine_send, engine_stop])
+        .invoke_handler(tauri::generate_handler![engine_start, engine_send, engine_stop, section_close, section_show])
         .build(tauri::generate_context!())
         .expect("error while building Line Tracer");
     app.run(|handle, ev| {
+        // sections in their own windows (1.9.0) go when the main window goes
+        if let RunEvent::WindowEvent { label, event: tauri::WindowEvent::Destroyed, .. } = &ev {
+            if label == "main" {
+                handle.exit(0);
+            }
+        }
         if let RunEvent::Exit = ev {
             let st = handle.state::<EngineState>();
             let mut e = st.lock().unwrap();

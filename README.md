@@ -15,6 +15,7 @@ The two scripts in `tools/` were used for that: `extract_exe_assets.py` pulls th
 ## Layout
 
 - `frontend/`: the window (`index.html`, `assets/index-RPBPBMlM.js`, the style sheet)
+- `frontend/panels.js` and `panels.css`: moving sections into their own windows, and resizing (1.9.0)
 - `engine/src/engine.ts`: reads the railway data, traces routes, plans stations and builds track
 - `engine/src/network.ts`: the planner for every line: shared track, up and down pairs, junctions, and the spacing of parallel lines
 - `engine/src/worker.ts`: the engine's requests and replies

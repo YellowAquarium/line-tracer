@@ -10,7 +10,8 @@ export interface OsmData {
   nodes: Map<number, any>;
   routes: RouteInfo[];
 }
-export interface RouteInfo { id: number; name: string; ref: string; from: string; to: string; stopCount: number; wayCount: number; }
+export interface RouteInfo { id: number; name: string; ref: string; from: string; to: string; stopCount: number; wayCount: number;
+  /** a relation that describes the track (freight subdivisions, infrastructure), not a passenger service */ track?: boolean; }
 export interface Stop { key: string; name: string; nameJa: string; source: string; pos: number; lngLat: LngLat; off?: number; }
 export interface Feature {
   id: string; kind: FeatureKind; start: number; end: number; length: number; label: string;
@@ -62,6 +63,12 @@ export function chooseTrackType(osm: OsmData, routeId: number, ch: Chain, S0: nu
   const route = rel?.tags?.route ?? '';
   if (route === 'subway') return { id: 'heavy-metro', reason: 'route is a metro (route=subway)' };
   if (['light_rail', 'tram', 'monorail'].includes(route)) return { id: 'light-rail', reason: `route=${route}` };
+  if (isTrackRelation(rel)) {   // the relation does not say what runs on it: go by the track
+    let metro = 0, light = 0, all = 0;
+    for (let i = 1; i < ch.pts.length; i++) { const L = ch.cum[i] - ch.cum[i - 1], k = ch.tags[i]?.railway; all += L; if (k === 'subway') metro += L; if (['light_rail', 'tram', 'monorail', 'funicular'].includes(k)) light += L; }
+    if (metro > all / 2) return { id: 'heavy-metro', reason: 'subway track' };
+    if (light > all / 2) return { id: 'light-rail', reason: 'light rail, tram or monorail track' };
+  }
   let yes = 0, no = 0;
   for (let i = 1; i < ch.pts.length; i++) {
     const a = ch.cum[i - 1], b = ch.cum[i];
@@ -105,20 +112,28 @@ function romanName(tags: any): string {
 }
 
 // ---------- OSM parsing ----------
+const TRACK_ROLES = ['', 'main', 'forward', 'backward'];
+/** route=railway, tracks or freight, or a route tagged only with its kind of railway. */
+export function isTrackRelation(rel: any): boolean {
+  const t = rel?.tags ?? {};
+  return ['railway', 'tracks', 'freight'].includes(t.route) || (!t.route && t.type === 'route' && RAIL_KINDS.has(t.railway));
+}
 export function parseOsm(json: any): OsmData {
   const elements: any[] = json?.elements;
   if (!Array.isArray(elements)) throw new Error('This file is not Overpass JSON (no "elements" list).');
   const ways = new Map<number, any>(), nodes = new Map<number, any>();
   for (const e of elements) { if (e.type === 'way') ways.set(e.id, e); if (e.type === 'node') nodes.set(e.id, e); }
-  // services first; relations that only describe the infrastructure (route=railway) are listed when there is nothing else
+  // passenger services first, then the relations that describe the track itself (freight subdivisions and the like)
   const rels = elements.filter(e => e.type === 'relation' && Array.isArray(e.members));
   const services = rels.filter(e => ['train', 'subway', 'light_rail', 'tram', 'monorail', 'funicular'].includes(e.tags?.route));
-  const routes: RouteInfo[] = (services.length ? services : rels.filter(e => ['railway', 'tracks'].includes(e.tags?.route)))
+  const tracks = rels.filter(e => isTrackRelation(e) && e.members.some((m: any) => m.type === 'way' && TRACK_ROLES.includes(m.role ?? '')));
+  const routes: RouteInfo[] = [...services, ...tracks]
     .map(e => ({
       id: e.id, name: e.tags['name:en'] || e.tags.name || `Relation ${e.id}`, ref: e.tags.ref || '',
       from: e.tags.from || '', to: e.tags.to || '',
       stopCount: e.members.filter((m: any) => m.role?.startsWith('stop')).length,
       wayCount: e.members.filter((m: any) => m.type === 'way' && (m.role === '' || m.role === 'main')).length,
+      ...(isTrackRelation(e) ? { track: true } : {}),
     }));
   return { elements, ways, nodes, routes };
 }
@@ -210,7 +225,7 @@ export function osmIndex(osm: OsmData): OsmIndex {
 /** Traces the route through the track network: the relation's own ways are cheapest, other track
  *  in the data can fill holes in the relation, and short jumps bridge gaps where no track is mapped.
  *  Turns sharper than 60 degrees are not allowed, so the path cannot double back through a junction. */
-export function buildChain(osm: OsmData, routeId: number, frameIn?: Frame, viaStops = false): Chain {
+export function buildChain(osm: OsmData, routeId: number, frameIn?: Frame, viaStops = false, onePiece = false): Chain {
   const ix = osmIndex(osm), net = ix.net;
   const rel = ix.relations.get(routeId);
   if (!rel) throw new Error('Route not found in the data.');
@@ -253,7 +268,17 @@ export function buildChain(osm: OsmData, routeId: number, frameIn?: Frame, viaSt
   // waypoints: the route's stops in order (consecutive repeats removed); otherwise its two farthest dead ends
   let way: number[] = snapped.filter((v, i) => i === 0 || v !== snapped[i - 1]);
   if (way.length < 2) {
-    const cand = ends.length >= 2 ? ends : [...memberV];
+    let cand = ends.length >= 2 ? ends : [...memberV];
+    if (onePiece) {
+      // the pieces are not connected: stay on the longest one
+      const seen = new Set<number>(); let bestL = -1, piece = memberV;
+      for (const v0 of memberV) {
+        if (seen.has(v0)) continue; const part = new Set([v0]), todo = [v0]; seen.add(v0); let L = 0;
+        while (todo.length) { const v = todo.pop()!; for (const e of [...net.adj[v].filter(x => isMember(x.way)), ...(extra.get(v) ?? [])]) { if (e.way !== -1) L += e.len; if (!seen.has(e.to)) { seen.add(e.to); part.add(e.to); todo.push(e.to); } } }
+        if (L > bestL) { bestL = L; piece = part; }
+      }
+      const own = ends.filter(v => piece.has(v)); cand = own.length >= 2 ? own : [...piece];
+    }
     let bd = -1, s0 = cand[0], s1 = cand[cand.length - 1];
     if (cand.length <= 400) { for (const a of cand) for (const b of cand) { const d = dist(XY(a), XY(b)); if (d > bd) { bd = d; s0 = a; s1 = b; } } }
     else { for (const a of cand) { const d = dist(XY(a), XY(cand[0])); if (d > bd) { bd = d; s0 = a; } } bd = -1; for (const b of cand) { const d = dist(XY(b), XY(s0)); if (d > bd) { bd = d; s1 = b; } } }
@@ -330,6 +355,7 @@ export function buildChain(osm: OsmData, routeId: number, frameIn?: Frame, viaSt
     }
     if (missed.length && missed.length <= 12) { const keep = { path: found.path, edges: found.edges }; missed.sort((a, b) => a.i - b.i); run([...missed.map(m => m.v), ...targets]); if (found.path[found.path.length - 1] !== last) { found.path = keep.path; found.edges = keep.edges; } }
   }
+  if (found.path.length < 2 && !onePiece && isTrackRelation(rel)) return buildChain(osm, routeId, frameIn, viaStops, true);
   if (found.path.length < 2) throw new Error('Could not trace this route through the track in the data. Part of the line may be outside the exported area.');
   const tagOf = (e: any) => (e && e.way !== -1 ? net.wayTags.get(e.way) ?? {} : {});
   const pts: [number, number][] = [XY(found.path[0])]; const tags: any[] = [tagOf(found.edges[0])]; const wayIds: number[] = [found.edges[0]?.way ?? -1];
@@ -374,6 +400,22 @@ export function projectOnChain(ch: Chain, p: [number, number], near?: number, wi
   return best;
 }
 
+const SERVED = new WeakMap<OsmData, Set<any>>();
+/** Stations that belong to a passenger route in the data. */
+function servedStations(osm: OsmData): Set<any> {
+  const have = SERVED.get(osm); if (have) return have;
+  const out = new Set<any>(), ix = osmIndex(osm);
+  for (const r of osm.routes) {
+    if (r.track) continue;
+    for (const m of ix.relations.get(r.id)?.members ?? []) {
+      if (m.type !== 'node' || !(m.role?.startsWith('stop') || m.role === 'station')) continue;
+      const n = osm.nodes.get(m.ref) ?? (m.lon !== undefined ? m : null); if (!n) continue;
+      const by = ix.stations.near(n.lon, n.lat, 0.006).map(s => ({ s, d: metres([s.lon, s.lat], [n.lon, n.lat]) })).filter(x => x.d < 400).sort((a, b) => a.d - b.d);
+      by.forEach((x, i) => { if (!i || (x.s.tags?.name && x.s.tags.name === by[0].s.tags?.name)) out.add(x.s.id); });
+    }
+  }
+  SERVED.set(osm, out); return out;
+}
 /** Stops along the route, in route order, with positions on the chain. */
 export function listStops(osm: OsmData, routeId: number, ch: Chain): Stop[] {
   const ix = osmIndex(osm);
@@ -381,12 +423,16 @@ export function listStops(osm: OsmData, routeId: number, ch: Chain): Stop[] {
   const out: Stop[] = [];
   const seen = new Set<string>();
   const street = rel.tags?.route === 'tram' || rel.tags?.route === 'funicular';
+  // a freight line passes metro and tram stations without having anything to do with them
+  const heavy = isTrackRelation(rel) && ch.tags.filter(t => ['rail', 'narrow_gauge', 'preserved'].includes(t?.railway)).length > ch.tags.length / 2;
+  const foreign = (t: any) => heavy && t?.train !== 'yes' && (['subway', 'light_rail', 'monorail', 'tram', 'funicular'].includes(t?.station) || ['subway', 'light_rail', 'tram', 'monorail'].some(k => t?.[k] === 'yes'));
+  const served = isTrackRelation(rel) ? servedStations(osm) : null;   // the passenger line has those stations
   const list: any[] = [];
   for (const m of rel.members) if (m.type === 'node' && (m.role?.startsWith('stop') || m.role === 'station')) { const n = osm.nodes.get(m.ref) ?? (m.lon !== undefined ? { id: m.ref, lon: m.lon, lat: m.lat, tags: {} } : null); if (n) list.push(n); }
   // routes mapped without their stops: use the stations or tram stops on the line itself
   if (list.length < 2) {
     const got = new Set<any>(); const grid = street ? ix.tramStops : ix.stations;
-    for (let s = 0; s <= ch.total; s += 100) { const p = chainPointLL(ch, s); for (const n of grid.near(p[0], p[1], 0.002)) if (!got.has(n) && projectOnChain(ch, toXY(ch.frame, [n.lon, n.lat]), s, 300).off < (street ? 15 : 40)) { got.add(n); list.push(n); } }
+    for (let s = 0; s <= ch.total; s += 100) { const p = chainPointLL(ch, s); for (const n of grid.near(p[0], p[1], 0.002)) if (!got.has(n) && !foreign(n.tags) && !(served?.has(n.id)) && projectOnChain(ch, toXY(ch.frame, [n.lon, n.lat]), s, 300).off < (street ? 15 : 40)) { got.add(n); list.push(n); } }
   }
   for (const n of list) {
     // the station node nearby carries the best names; tram stops keep their own name, or take the nearest tram stop's
@@ -409,6 +455,7 @@ export interface Plan {
   options: Options; trackReason: string; chain: Chain; stops: Stop[];
   S0: number; S1: number; stations: StationPlan[]; features: Feature[]; scissors: { a: number; b: number; level: number }[];
   warnings: string[];
+  /** the line starts or ends at the end of its track, not at a station */ fixedStart?: boolean; fixedEnd?: boolean;
   /** network mode: lane points this corridor must start/end on (a junction with another corridor) */
   attachStart?: Attach; attachEnd?: Attach;
   /** network mode: positions where other corridors join this one; tracks are split there */
@@ -486,20 +533,43 @@ export function scissorsLength(opts: Options): number {
   return Math.max(40, Math.ceil(Math.PI * Math.sqrt(opts.spacing * r / 2)));
 }
 
+/** The stretch of a trace inside the exported area; relations carry track far outside it. */
+function insideArea(osm: OsmData, ch: Chain): [number, number] {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const w of osm.ways.values()) if (w.geometry && RAIL_KINDS.has(w.tags?.railway)) for (const g of w.geometry) { if (g.lon < x0) x0 = g.lon; if (g.lon > x1) x1 = g.lon; if (g.lat < y0) y0 = g.lat; if (g.lat > y1) y1 = g.lat; }
+  let best: [number, number] = [0, ch.total], bl = 0, s = -1;
+  for (let i = 0; i <= ch.pts.length; i++) {
+    let ok = false; if (i < ch.pts.length) { const p = toLL(ch.frame, ch.pts[i]); ok = p[0] >= x0 - 1e-6 && p[0] <= x1 + 1e-6 && p[1] >= y0 - 1e-6 && p[1] <= y1 + 1e-6; }
+    if (ok && s < 0) s = i;
+    if (!ok && s >= 0) { const L = ch.cum[i - 1] - ch.cum[s]; if (L > bl) { bl = L; best = [ch.cum[s], ch.cum[i - 1]]; } s = -1; }
+  }
+  return best;
+}
+const TRACK_START = 'track-start', TRACK_END = 'track-end';
+/** Stops to choose from for one line. Freight lines, and lines with fewer than two stations, can also run from one end of their track to the other. */
+export function lineStops(osm: OsmData, routeId: number, ch: Chain): Stop[] {
+  const stops = listStops(osm, routeId, ch);
+  if (!isTrackRelation(osmIndex(osm).relations.get(routeId)) && stops.filter(s => !s.name.startsWith('Unnamed')).length > 1) return stops;
+  const [a, b] = insideArea(osm, ch);
+  const end = (key: string, name: string, pos: number): Stop => ({ key, name, nameJa: '', source: 'track', pos, lngLat: chainPointLL(ch, pos), off: 0 });
+  return [end(TRACK_START, 'Start of the track', a), ...stops.filter(s => s.pos >= a && s.pos <= b), end(TRACK_END, 'End of the track', b)];
+}
+
 export function planLine(osm: OsmData, opts: Options): Plan {
   const ch = buildChain(osm, opts.routeId);
-  const stops = listStops(osm, opts.routeId, ch);
+  const stops = lineStops(osm, opts.routeId, ch);
   const [i0, i1] = [Math.min(opts.fromStop, opts.toStop), Math.max(opts.fromStop, opts.toStop)];
   const chosen = stops.slice(i0, i1 + 1);
   if (chosen.length < 2) throw new Error('Pick two different stations.');
-  const plan = planFromChain(osm, ch, chosen, opts, { terminusStart: true, terminusEnd: true, requireStations: true });
+  const from = chosen[0].key === TRACK_START ? chosen.shift()! : null, to = chosen[chosen.length - 1].key === TRACK_END ? chosen.pop()! : null;
+  const plan = planFromChain(osm, ch, chosen, opts, { terminusStart: !from, terminusEnd: !to, requireStations: !from && !to, from: from?.pos, to: to?.pos });
   plan.stops = stops;
   return plan;
 }
 
 /** Plans one stretch of double track along `ch`. A terminus end is trimmed to its last station and gets a
  *  scissors crossover; an open end (a junction in network mode) runs to the end of the chain. */
-export function planFromChain(osm: OsmData, ch: Chain, chosen: Stop[], opts: Options, ends: { terminusStart: boolean; terminusEnd: boolean; requireStations?: boolean }): Plan {
+export function planFromChain(osm: OsmData, ch: Chain, chosen: Stop[], opts: Options, ends: { terminusStart: boolean; terminusEnd: boolean; requireStations?: boolean; /** build from and to these positions, whatever stations there are */ from?: number; to?: number }): Plan {
   const warnings: string[] = [];
   const stations: StationPlan[] = chosen.map(s => {
     const pl = platformsNear(osm, ch, s.pos);
@@ -514,7 +584,7 @@ export function planFromChain(osm: OsmData, ch: Chain, chosen: Stop[], opts: Opt
     return { name: s.name, nameJa: s.nameJa, key: s.key, centre, length, a: centre - length / 2, b: centre + length / 2, lateral, platformSource: src, level: 0 };
   });
   // keep stations inside the chain; at an open end leave room for the junction
-  const lo = ends.terminusStart ? 0 : 40, hi = ch.total - (ends.terminusEnd ? 0 : 40);
+  const lo = (ends.from ?? 0) + (ends.terminusStart ? 0 : 40), hi = (ends.to ?? ch.total) - (ends.terminusEnd ? 0 : 40);
   for (const s of stations) {
     if (s.a < lo) { const d = lo - s.a; s.a += d; s.b += d; s.centre += d; }
     if (s.b > hi) { const d = s.b - hi; s.a -= d; s.b -= d; s.centre -= d; }
@@ -524,9 +594,11 @@ export function planFromChain(osm: OsmData, ch: Chain, chosen: Stop[], opts: Opt
     if (kept[k].a < kept[k - 1].b + 30) warnings.push(`${kept[k - 1].name} and ${kept[k].name} overlap or nearly touch; check their lengths.`);
   }
   if (ends.requireStations && kept.length < 2) throw new Error('The line needs at least two stations.');
-  const trim = kept.length > (ends.requireStations ? 0 : 1);   // a line with one known station keeps its whole length
-  const S0 = ends.terminusStart && trim ? Math.max(0, kept[0].a) : 0;
-  const S1 = ends.terminusEnd && trim ? Math.min(ch.total, kept[kept.length - 1].b) : ch.total;
+  const whole = ends.from !== undefined || ends.to !== undefined;
+  if (whole && !kept.length && (ends.from === undefined || ends.to === undefined)) throw new Error('That station is too close to the end of the track.');
+  const trim = kept.length > (ends.requireStations || whole ? 0 : 1);   // a line with one known station keeps its whole length
+  const S0 = ends.terminusStart && trim ? Math.max(0, kept[0].a) : ends.from ?? 0;
+  const S1 = ends.terminusEnd && trim ? Math.min(ch.total, kept[kept.length - 1].b) : ends.to ?? ch.total;
   for (const g of ch.gaps) if (g > S0 && g < S1) warnings.push(`No track is mapped for part of the line around ${Math.round((g - S0) / 10) / 100} km; it is bridged with a straight line.`);
   const choice = opts.trackType === 'auto' || !VANILLA_TRACKS[opts.trackType]
     ? chooseTrackType(osm, opts.routeId, ch, S0, S1)
@@ -556,7 +628,7 @@ export function planFromChain(osm: OsmData, ch: Chain, chosen: Stop[], opts: Opt
     if (ends.terminusStart && f.b + 20 + len < S1 - 20) scissors.push({ a: f.b + 20, b: f.b + 20 + len, level: 0 });
     if (ends.terminusEnd && l.a - 20 - len > S0 + 20 && (kept.length > 1 || !ends.terminusStart)) scissors.push({ a: l.a - 20 - len, b: l.a - 20, level: 0 });
   }
-  return { options: opts, trackReason: choice.reason, chain: ch, stops: chosen, S0, S1, stations: kept, features, scissors, warnings };
+  return { options: opts, trackReason: choice.reason, chain: ch, stops: chosen, S0, S1, stations: kept, features, scissors, warnings, ...(ends.from !== undefined ? { fixedStart: true } : {}), ...(ends.to !== undefined ? { fixedEnd: true } : {}) };
 }
 
 /** Finds where the planned line would cross track already in the save and adds them as features. */

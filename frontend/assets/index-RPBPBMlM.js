@@ -498,7 +498,7 @@ function _t(e, t = 0, l = 0, s = 0) {
   relation["railway"](${i});
   relation["public_transport"="platform"](${i});
 )->.rail;
-relation["route"~"^(train|subway|light_rail|monorail|tram|funicular|railway|tracks)$"](${i})->.routes;
+relation["route"~"^(train|subway|light_rail|monorail|tram|funicular|railway|tracks|freight)$"](${i})->.routes;
 (
   way(r.routes)(${i});
   node(r.routes)(${i});
@@ -1459,6 +1459,10 @@ function wn(e) {
     },
   };
 }
+// 1.9.0: freight lines and other relations that describe the track are listed after the passenger routes
+function rk(e) {
+  return e.track ? "track" : e.stopCount + " stops";
+}
 function Et(e) {
   let t,
     l = e[110].name + "",
@@ -1466,7 +1470,7 @@ function Et(e) {
     i = e[110].ref ? ` [${e[110].ref}]` : "",
     a,
     o,
-    f = e[110].stopCount + "",
+    f = rk(e[110]),
     c,
     p,
     d;
@@ -1477,7 +1481,7 @@ function Et(e) {
         (a = h(i)),
         (o = h(" (")),
         (c = h(f)),
-        (p = h(" stops)")),
+        (p = h(")")),
         (t.__value = d = e[110].id),
         Z(t, t.__value));
     },
@@ -1489,7 +1493,7 @@ function Et(e) {
         v[0] & 32 &&
           i !== (i = _[110].ref ? ` [${_[110].ref}]` : "") &&
           j(a, i),
-        v[0] & 32 && f !== (f = _[110].stopCount + "") && j(c, f),
+        v[0] & 32 && f !== (f = rk(_[110])) && j(c, f),
         v[0] & 32 &&
           d !== (d = _[110].id) &&
           ((t.__value = d), Z(t, t.__value)));
@@ -1633,7 +1637,7 @@ function Ft(e) {
     c,
     p,
     d,
-    _ = e[110].stopCount + "",
+    _ = rk(e[110]),
     v,
     b,
     w,
@@ -1652,7 +1656,7 @@ function Ft(e) {
         (p = u("span")),
         (d = h("(")),
         (v = h(_)),
-        (b = h(" stops)")),
+        (b = h(")")),
         r(l, "type", "checkbox"),
         r(l, "class", "svelte-fyc9b2"),
         r(p, "class", "dim svelte-fyc9b2"),
@@ -1679,7 +1683,7 @@ function Ft(e) {
         E[0] & 32 &&
           o !== (o = e[110].ref ? ` [${e[110].ref}]` : "") &&
           j(f, o),
-        E[0] & 32 && _ !== (_ = e[110].stopCount + "") && j(v, _));
+        E[0] & 32 && _ !== (_ = rk(e[110])) && j(v, _));
     },
     d(m) {
       (m && C(t), (w = !1), k());
@@ -4208,10 +4212,10 @@ function zn(e, t, l) {
     if (
       ((B.a = B.centre - B.length / 2),
       (B.b = B.centre + B.length / 2),
-      l(0, (y.S0 = Math.max(0, y.stations[0].a)), y),
+      l(0, (y.S0 = y.fixedStart ? y.S0 : Math.max(0, y.stations[0].a)), y),
       l(
         0,
-        (y.S1 = Math.min(y.chain.total, y.stations[y.stations.length - 1].b)),
+        (y.S1 = y.fixedEnd ? y.S1 : Math.min(y.chain.total, y.stations[y.stations.length - 1].b)),
         y,
       ),
       y.scissors.length === 2)

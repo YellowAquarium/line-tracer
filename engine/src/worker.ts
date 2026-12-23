@@ -3,7 +3,7 @@
 import { parseMetroBuffer, saveStats } from './metro-loader';
 import { simplifyTracks } from './simplify.js';
 import {
-  parseOsm, buildChain, listStops, planLine, generate, applyToSave, addCrossings, planNetwork, generateNetwork, levelCrossings,
+  parseOsm, buildChain, lineStops, planLine, generate, applyToSave, addCrossings, planNetwork, generateNetwork, levelCrossings,
 } from './engine';
 import type { OsmData, NetworkPlan, Generated, Plan, Options } from './engine';
 
@@ -83,7 +83,7 @@ self.onmessage = async (ev: MessageEvent) => {
       case 'stops': {
         if (!osm) throw new Error('Load railway data first.');
         const ch = buildChain(osm, m.routeId);
-        result = listStops(osm, m.routeId, ch);
+        result = lineStops(osm, m.routeId, ch);
         break;
       }
       case 'planLine': {
