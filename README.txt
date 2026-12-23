@@ -1,4 +1,4 @@
-LINE TRACER 1.7.0
+LINE TRACER 1.8.0
 Builds real railway lines from OpenStreetMap into Subway Builder saves.
 
 FILES
@@ -32,6 +32,12 @@ HOW TO USE
 3. Line and stations: choose "One line" or "Every line in the data".
    One line: pick the route, then the first and last station.
    Every line: tick the routes to build (all are ticked at first). See EVERY LINE below.
+   "Trains run on the: Left / Right" sets which track trains use, seen in their direction of
+   travel. It is set from your save when you open it (from its track, or else the direction
+   last built with); change it if the line runs on the other side. It can be changed after
+   planning, right up to "Save as...". One choice covers everything in one go: for a city
+   with both, build one side first, then open the new save and add the rest with
+   "Add the line to this save".
    "Track and station settings" holds the track type, maximum grade and so on.
    Press "Plan line".
 
@@ -132,7 +138,7 @@ allows) and any bridge or tunnel that cannot reach its level.
 
 WHAT IT BUILDS
 - Double track: single track in real life is doubled, with the track type's spacing
-  and left-hand running.
+  and left-hand or right-hand running, whichever you choose.
 - Side platform stations, curved where the real platforms curve, with the length taken
   from the real platforms (or the default length when there is no platform data).
 - A scissors crossover beside the first and last station so trains can turn back.
@@ -160,6 +166,12 @@ LIMITS
   "Check these".
 
 CHANGES
+1.8.0
+- Right-hand running: choose which side trains run on in section 3. Until now every line was
+  built for left-hand running.
+- The side is set from your save when you open it, so new track matches what is there.
+- Update: replace Line Tracer.exe, engine\engine.mjs and this file. engine\node.exe is
+  the same as in 1.7.0.
 1.7.0
 - Multi-track corridors: new planner. Shared track comes from the mapped track instead of a
   7 m guess, and all parallel lines are spaced together. On the full Kanto export, track
