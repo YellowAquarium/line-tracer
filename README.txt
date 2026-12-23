@@ -1,5 +1,11 @@
 LINE TRACER 1.8.0
-Builds real railway lines from OpenStreetMap into Subway Builder saves.
+Builds a quick baseline of real railway lines from OpenStreetMap in Subway Builder saves.
+
+WHAT IT IS FOR
+Line Tracer is a quick way to get a baseline of an existing system: the track, stations and
+names, roughly where they are in real life, for you to finish by hand in the game. It isn't
+meant to give a finished 1:1 recreation, or to replace hand-drawn maps. OpenStreetMap data
+only goes so far, so expect to redraw parts of it, big stations and junctions above all.
 
 FILES
 Keep these together in one folder:
@@ -158,6 +164,8 @@ Downloads from Overpass are saved to a temporary file (in the Windows temp folde
 line-tracer) and read from there; each new download replaces the last one.
 
 LIMITS
+- Every station has two tracks and two side platforms at the game's narrowest width (4 m).
+  For wider platforms, an island platform or more tracks, redraw the station in game.
 - No routes or trains are created; draw the route in game.
 - Level crossing signals with roads are added by the game the next time you build.
 - The download needs internet access; Overpass is sometimes busy, then wait a minute
