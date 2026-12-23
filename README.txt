@@ -24,8 +24,9 @@ HOW TO USE
 
 2. Railway data: either
    - press "Copy query", paste it into overpass-turbo.eu, move its map over the area you
-     want and choose Export > raw OSM data (there is no need to press Run, which can
-     freeze the browser on big areas); then press "Open Overpass export..." here, or
+     want, press Run, wait for it to finish, then choose Export and download "raw OSM data"
+     (if the browser struggles with a big area, skip Run and choose "raw data directly from
+     Overpass API" instead); then press "Open Overpass export..." here, or
    - type the area (south, west, north, east in decimal degrees) and press Download.
    Keep the area to what you need: a whole region can be slow for Overpass.
    The query asks for everything rail in the area: track of every kind (main lines, yards,

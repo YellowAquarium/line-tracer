@@ -4163,7 +4163,7 @@ function zn(e, t, l) {
       l(
         20,
         (ge =
-          "Query copied. Paste it into overpass-turbo.eu, move the map over the area you want, then Export > raw OSM data (no need to press Run)."),
+          "Query copied. Paste it into overpass-turbo.eu, move the map over the area you want, press Run, wait for it to finish, then Export > download raw OSM data."),
       ));
   }
   async function H() {
