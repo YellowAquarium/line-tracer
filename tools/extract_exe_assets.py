@@ -7,7 +7,7 @@ def off2va(o):
             return base + s.VirtualAddress + (o - s.PointerToRawData)
 def va2off(v):
     return p.get_offset_from_rva(v-base)
-for key in [b'/index.html', b'/assets/worker-Co282Bzl.js', b'/assets/index-RPBPBMlM.js', b'/assets/index-BaLI-Wp_.css']:
+for key in [b'/index.html', b'/assets/worker-Co282Bzl.js', b'/assets/index-RPBPBMlM.js', b'/assets/index-BaLI-Wp_.css', b'/panels.js', b'/panels.css']:
     start = 0
     while True:
         o = data.find(key, start)
